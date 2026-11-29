@@ -1,0 +1,65 @@
+:root{font-family:"Segoe UI",Arial,sans-serif;color:#182e32;background:#eff3f1;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0}
+.wrap{max-width:1060px;margin:auto;padding-inline:clamp(16px,4vw,50px)}
+header{background:#123d40;color:white}
+.mast,.mast b,.group-heading,nav,.row,.dialogHead,.switcher{display:flex;align-items:center}
+.mast,.group-heading,.dialogHead{justify-content:space-between;gap:12px}
+.mast{height:72px}
+.mast b{gap:10px;font-size:25px;letter-spacing:-1.5px}
+.mast i{display:grid;place-items:center;width:36px;height:36px;background:#c6ec9e;color:#173e3d;border-radius:12px;font: bold 32px/1 Georgia}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 15px;background:#174b49;color:white;font-weight:650}
+button:hover{filter:brightness(.92)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #e49c40;outline-offset:2px}
+.mast button{border:1px solid #698180;background:transparent}
+nav{gap:10px;margin:28px 0 16px;color:#526864;font-size:14px}
+nav select{width:auto;max-width:65%;padding:6px 12px;border-radius:20px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(34px,5vw,56px);line-height:1.08;letter-spacing:-.05em}
+h2{font-size:20px;letter-spacing:-.03em}
+.group-heading{margin-bottom:25px}
+.group-heading p{margin-top:8px;color:#546a65}
+.add{background:#ffc995;color:#482d1f;padding:14px 20px}
+.ledger{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+article,section,dialog{border-radius:18px;background:white;padding:24px;border:1px solid #dbe4df}
+.summary{background:#125452;color:white;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:center;min-height:174px}
+.summary strong{font-size:clamp(36px,5vw,58px);letter-spacing:-.05em;margin:6px 0}
+.summary small{color:#c4e3d4}
+.pattern{position:absolute;width:185px;height:185px;right:-55px;bottom:-90px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 8px,#9ad7ae55 9px 11px);z-index:-1}
+.row{justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #e6ece7;overflow-wrap:anywhere}
+.row:last-child{border:0}
+.row>span:last-child{text-align:right}
+#debts{margin-top:10px;font-size:14px}
+#debts .row{flex-wrap:wrap}
+#debts .row span:first-child{flex:1}
+#debts button{font-size:13px;padding:6px 10px;background:#e4f1e6;color:#1a5946}
+.switcher{margin:24px 0 14px;gap:4px;background:#e0e8e2;padding:4px;border-radius:12px;width:fit-content}
+.switcher button{background:transparent;color:#50645e}
+.switcher button[aria-pressed=true]{background:white;color:#184d42;box-shadow:0 2px 6px #28453518}
+section h2{margin-bottom:10px}
+#balances .row>span:first-of-type{flex:1;font-weight:650}
+#balances .row>span:last-child{font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+.row small{display:block;font-size:12px;font-weight:500}
+.positive{color:#167451}.negative{color:#a44727}
+.avatar{width:44px;height:44px;display:grid;place-items:center;border-radius:16px;font:650 19px Georgia}
+.tone-0{background:#e0edcc;color:#466041}.tone-1{background:#ffe4d2;color:#985235}.tone-2{background:#e5def5;color:#694b88}.tone-3{background:#dbeaf4;color:#426375}
+footer{color:#53675e;font-size:13px;margin:20px 0 40px}
+form,label,#shares{display:grid;gap:6px}
+form{gap:13px}
+input,textarea,select{width:100%;min-width:0;color:inherit;background:white;border:1px solid #bacac1;padding:10px;border-radius:8px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dialog{width:min(450px,94vw);max-height:90vh;color:inherit;box-shadow:0 16px 70px #193a332b}
+dialog::backdrop{background:#0e302cb3}
+.dialogHead{margin-bottom:16px}
+.dialogHead button{background:#edf2ed;color:#244b40}
+progress{width:100%;accent-color:#418771}
+@media(max-width:650px){.ledger{grid-template-columns:1fr}.mast{height:60px}.group-heading{flex-wrap:wrap}.summary{min-height:143px}article,section{padding:18px}.switcher{width:100%}.switcher button{flex:1;padding:10px 5px;font-size:14px}.add{position:fixed;right:18px;bottom:18px;z-index:2;border-radius:28px;box-shadow:0 4px 16px #3a2b232a}footer{padding-bottom:65px}}
+nav {flex-wrap:wrap}
+.danger {background:#fff2eb;color:#903d23;font-size:13px}
+#memberForm {display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:16px 0}
+#memberForm label {flex:1;min-width:140px}
+#balances .row {flex-wrap:wrap}
+#balances .row span:nth-of-type(2) {text-align:right;font-weight:650}
+button:disabled {opacity:.5;cursor:default}
+#empty {margin-top:24px}
