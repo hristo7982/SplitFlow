@@ -98,6 +98,50 @@ form.onsubmit = event => {
   byId('expenseDialog').close();
   setGroup(selected);
 };
+function renderTimeline(entries, people) {
+  const history = byId('history');
+  history.replaceChildren();
+  if (!entries.length) {
+    history.textContent = 'Тук ще се показват разходите и плащанията на групата.';
+    return;
+  }
+
+  const days = new Map();
+  for (const entry of entries) {
+    if (!days.has(entry.date)) days.set(entry.date, []);
+    days.get(entry.date).push(entry);
+  }
+
+  const formatter = new Intl.DateTimeFormat('bg-BG', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  });
+  for (const day of [...days.keys()].sort().reverse()) {
+    const items = days.get(day);
+    const block = document.createElement('div');
+    block.className = 'timeline-day';
+    const heading = document.createElement('h3');
+    heading.textContent = formatter.format(new Date(day + 'T12:00:00'));
+    block.append(heading);
+
+    let total = 0;
+    for (const entry of items.reverse()) {
+      const title = entry.payment ? 'Уредена сметка' : entry.title;
+      const line = row(block, title, money(entry.amount));
+      const detail = document.createElement('small');
+      if (entry.payment) {
+        detail.textContent = people[entry.from] + ' → ' + people[entry.to];
+        line.classList.add('settled-entry');
+      } else {
+        detail.textContent = entry.category + ' · Платено от ' + people[entry.payer];
+        total += entry.amount;
+      }
+      line.firstElementChild.append(detail);
+    }
+    row(block, 'Разходи за деня', money(total)).classList.add('day-total');
+    history.append(block);
+  }
+}
+
 function render() {
   const {name,people,entries} = group();
   const balances = people.map(()=>0);
@@ -105,20 +149,16 @@ function render() {
   byId('title').textContent = name;
   byId('members').textContent = activeMembers().map(person => person.name).join(' · ') || 'Добави първия участник.';
   byId('total').textContent = money(expenses.reduce((s,e)=>s+e.amount,0));
-  const history = byId('history');
-  history.replaceChildren();
-  for (const e of [...entries].reverse()) {
+  renderTimeline(entries, people);
+  for (const e of entries) {
     if (e.payment) {
       balances[e.from] += e.amount;
       balances[e.to] -= e.amount;
-      row(history,'Платено · '+people[e.from]+' → '+people[e.to],money(e.amount)+' · '+e.date);
     } else {
       balances[e.payer] += e.amount;
       e.shares.forEach((v,i)=>balances[i]-=v);
-      row(history,e.title+' · '+people[e.payer],money(e.amount)+' · '+e.date);
     }
   }
-  if (!entries.length) history.textContent = 'Все още няма разходи.';
   byId('balances').replaceChildren();
   byId('expenseCount').textContent = expenses.length === 1 ? '1 записан разход' : expenses.length + ' записани разхода';
   balances.forEach((balance,index) => {

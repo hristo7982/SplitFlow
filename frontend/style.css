@@ -63,3 +63,26 @@ nav {flex-wrap:wrap}
 #balances .row span:nth-of-type(2) {text-align:right;font-weight:650}
 button:disabled {opacity:.5;cursor:default}
 #empty {margin-top:24px}
+
+.timeline-day {
+  position: relative;
+  margin-left: 6px;
+  padding: 12px 0 18px 22px;
+  border-left: 2px solid #c6dcd3;
+}
+.timeline-day::before {
+  content: '';
+  position: absolute;
+  top: 19px;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #24725d;
+}
+.timeline-day h3 {margin: 0 0 5px; font-size: 16px;}
+.timeline-day h3::first-letter {text-transform: uppercase;}
+.timeline-day small {margin-top: 3px; color: #53675e;}
+.timeline-day .row > span:last-child {white-space: nowrap;}
+.timeline-day .settled-entry {color: #176047;}
+.timeline-day .day-total {background: #edf4ef; padding: 9px 12px; border-radius: 8px; font-weight: 650;}
