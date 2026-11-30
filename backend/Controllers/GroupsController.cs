@@ -150,7 +150,7 @@ public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens)
         if (group is null || !group.Members.Any(m => m.UserId == CurrentUserId)) return NotFound();
         var memberIds = group.Members.Select(m => m.UserId).ToHashSet();
         if (!ValidateExpense(request, memberIds, out var shares, out var error)) return BadRequest(new { message = error });
-        var expense = new Expense { GroupId = groupId, PaidById = request.PaidById, Description = request.Description.Trim(), Category = string.IsNullOrWhiteSpace(request.Category) ? "Other" : request.Category.Trim(), Amount = request.Amount };
+        var expense = new Expense { CreatedAtUtc = request.Date?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) ?? DateTime.UtcNow, GroupId = groupId, PaidById = request.PaidById, Description = request.Description.Trim(), Category = string.IsNullOrWhiteSpace(request.Category) ? "Other" : request.Category.Trim(), Amount = request.Amount };
         foreach (var share in shares!) expense.Shares.Add(new ExpenseShare { ExpenseId = expense.Id, UserId = share.Key, Amount = share.Value });
         db.Expenses.Add(expense);
         await db.SaveChangesAsync();

@@ -11,6 +11,6 @@ public sealed record CreateInvitationRequest(string? Email = null);
 public sealed record AcceptInvitationRequest(string Token);
 public sealed record CreateExpenseRequest(
     string Description, string Category, decimal Amount, Guid PaidById,
-    string SplitType, List<ShareInput> Shares);
+    string SplitType, List<ShareInput> Shares, DateOnly? Date = null);
 public sealed record ShareInput(Guid UserId, decimal? Amount = null, decimal? Percent = null);
 public sealed record CreateSettlementRequest(Guid FromUserId, Guid ToUserId, decimal Amount);

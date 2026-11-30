@@ -74,8 +74,7 @@ app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapGet("/", () => app.Environment.IsDevelopment()
-    ? Results.Redirect("/swagger")
-    : Results.Ok(new { service = "SplitFlow API", status = "running" }));
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.MapControllers();
 app.Run();
