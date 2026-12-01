@@ -235,6 +235,7 @@ public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens)
     {
         var group = await db.Groups.Include(g => g.Members).SingleOrDefaultAsync(g => g.Id == groupId);
         if (group is null || !group.Members.Any(m => m.UserId == CurrentUserId)) return NotFound();
+        if (request.FromUserId != CurrentUserId) return Forbid();
         if (request.Amount <= 0 || request.Amount > 1_000_000_000m || decimal.Round(request.Amount, 2) != request.Amount || request.FromUserId == request.ToUserId || !group.Members.Any(m => m.UserId == request.FromUserId) || !group.Members.Any(m => m.UserId == request.ToUserId))
             return BadRequest(new { message = "Невалидно плащане или участници." });
         var currentBalances = group.Members.ToDictionary(m => m.UserId, _ => 0m);

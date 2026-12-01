@@ -86,3 +86,7 @@ button:disabled {opacity:.5;cursor:default}
 .timeline-day .row > span:last-child {white-space: nowrap;}
 .timeline-day .settled-entry {color: #176047;}
 .timeline-day .day-total {background: #edf4ef; padding: 9px 12px; border-radius: 8px; font-weight: 650;}
+[hidden] { display: none !important; }
+#auth { max-width: 420px; margin: 36px auto; }
+#auth h1, #auth form { margin-bottom: 16px; }
+#toggleAuth { background: #e4f1e6; color: #18534a; }

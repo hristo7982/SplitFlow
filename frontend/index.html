@@ -5,13 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SplitFlow · Споделени разходи</title>
   <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
   <script defer src="script.js"></script>
 </head>
 <body>
-<header><div class="wrap mast"><b><i aria-hidden="true">≋</i> SplitFlow</b><button id="newGroup">＋ Нова група</button></div></header>
+<header><div class="wrap mast"><b><i aria-hidden="true">≋</i> SplitFlow</b><div id="actions" hidden><button id="logout">Изход</button> <button id="newGroup">＋ Нова група</button></div></div></header>
 <main class="wrap">
+  <section id="auth"><h1>SplitFlow</h1><form id="loginForm">
+    <label>Имейл<input name="email" type="email" required></label>
+    <label>Парола<input name="password" type="password" required></label>
+    <label id="nameLabel" hidden>Име<input name="displayName" minlength="2" maxlength="80"></label>
+    <button id="submitAuth">Вход</button></form>
+    <button id="toggleAuth" type="button">Създай профил</button></section>
   <section id="empty" hidden><h1>Няма групи</h1><p>Избери „Нова група“, за да започнеш.</p></section>
-  <div id="workspace">
+  <div id="workspace" hidden>
   <nav><label for="groups">Моите групи</label><select id="groups"></select><button class="danger" id="deleteGroup">Изтрий групата</button></nav>
   <div class="group-heading"><div><h1 id="title"></h1><p id="members"></p></div><button id="openExpense" class="add">＋ Добави разход</button></div>
   <div class="ledger">
@@ -19,11 +26,11 @@
     <article class="settlements"><h2>За уреждане</h2><div id="debts"></div></article>
   </div>
   <div class="switcher" aria-label="Изглед"><button data-panel="balancesPanel" aria-pressed="true">Участници</button><button data-panel="activityPanel" aria-pressed="false">Активност</button><button data-panel="statsPanel" aria-pressed="false">Статистика</button></div>
-  <section id="balancesPanel"><h2>Баланси на участниците</h2><form id="memberForm"><label>Нов участник<input name="member" required maxlength="60" placeholder="Име"></label><button>Добави участник</button></form><div id="balances"></div></section>
+  <section id="balancesPanel"><h2>Баланси на участниците</h2><form id="memberForm"><label>Имейл на регистриран участник<input name="member" type="email" required maxlength="256"></label><button>Добави участник</button></form><div id="balances"></div></section>
   <section id="activityPanel" hidden><h2>Хронология на групата</h2><div id="history"></div></section>
   <section id="statsPanel" hidden><h2>Разходи по категории</h2><label>Месец<select id="month"></select></label><div id="stats"></div></section>
   </div>
-  <footer>Данните се пазят в този браузър.</footer>
+  <p id="message" role="status"></p>
 </main>
 <dialog id="expenseDialog" aria-labelledby="expenseTitle"><div class="dialogHead"><h2 id="expenseTitle">Нов разход</h2><button id="closeExpense" aria-label="Затвори">×</button></div><form id="expense">
         <label>За какво е разходът?<input name="title" required maxlength="80" placeholder="Например вечеря"></label>
@@ -34,7 +41,7 @@
       </form></dialog>
 <dialog id="dialog"><form id="groupForm">
   <h2>Нова група</h2><label>Име на групата<input name="name" required maxlength="60"></label>
-  <label>Участници (по едно име на ред)<textarea name="people" rows="4"></textarea></label>
+
   <div class="pair"><button type="button" id="cancel">Отказ</button><button>Създай група</button></div>
 </form></dialog>
 </body></html>

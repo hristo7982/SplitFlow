@@ -2,6 +2,9 @@ const byId = id => document.getElementById(id);
 const form = byId('expense');
 const fields = form.elements;
 const groups = byId('groups');
+// When frontend is served separately on port 5500, send requests to the local API.
+// For deployment, set window.SPLITFLOW_API_BASE to the HTTPS API origin before this script loads.
+const apiBase = window.SPLITFLOW_API_BASE ?? (location.port === '5500' ? 'http://127.0.0.1:5168' : '');
 const money = cents => (cents / 100).toLocaleString('bg-BG', {style:'currency', currency:'EUR'});
 function row(container,left,right) {
   const line = document.createElement('div');
@@ -99,7 +102,7 @@ let register = false;
 async function api(path, method = 'GET', body) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
-  const response = await fetch('/api/' + path, {
+  const response = await fetch(apiBase + '/api/' + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body)
   });
   if (response.status === 204) return;
@@ -196,13 +199,19 @@ async function loadGroup() {
   debts.replaceChildren();
   for (const transfer of summary.suggestedTransfers) {
     const line = row(debts,transfer.fromName + ' → ' + transfer.toName,money(cents(transfer.amount)));
-    const button = document.createElement('button');
-    button.textContent = 'Платено';
-    button.onclick = () => run(async () => {
-      await groupApi('/settlements','POST',transfer);
-      await loadGroup();
-    });
-    line.append(button);
+    if (transfer.fromUserId === user.id) {
+      const button = document.createElement('button');
+      button.textContent = 'Платих';
+      button.onclick = () => run(async () => {
+        await groupApi('/settlements','POST',transfer);
+        await loadGroup();
+      });
+      line.append(button);
+    } else {
+      const note = document.createElement('small');
+      note.textContent = 'Длъжникът отбелязва плащането';
+      line.append(note);
+    }
   }
   if (!debts.children.length) debts.textContent = 'Всички сметки са уредени.';
   byId('workspace').hidden = false;

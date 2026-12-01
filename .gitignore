@@ -1,0 +1,25 @@
+# .NET build outputs
+**/bin/
+**/obj/
+
+# Local SQLite data (including journal files)
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
+
+# Local secrets and environment settings
+**/appsettings.Local.json
+.env
+.env.*
+!.env.example
+
+# Finder / editor / OS files
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/
+
+# Logs and temporary files
+*.log
+*.tmp

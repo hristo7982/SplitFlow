@@ -2,34 +2,10 @@ const byId = id => document.getElementById(id);
 const form = byId('expense');
 const fields = form.elements;
 const groups = byId('groups');
-const storageKey = 'splitflow-demo-v1';
+// When frontend is served separately on port 5500, send requests to the local API.
+// For deployment, set window.SPLITFLOW_API_BASE to the HTTPS API origin before this script loads.
+const apiBase = window.SPLITFLOW_API_BASE ?? (location.port === '5500' ? 'http://127.0.0.1:5168' : '');
 const money = cents => (cents / 100).toLocaleString('bg-BG', {style:'currency', currency:'EUR'});
-const today = new Date();
-const date = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
-fields.date.value = date;
-
-const demo = {
-  name:'Море 2026', people:['Мария','Иван','Елена'],
-  entries:[{title:'Вечеря на плажа',category:'Храна',date,payer:0,amount:6000,shares:[2000,2000,2000]}]
-};
-let data = [demo];
-try {
-  const saved = JSON.parse(localStorage.getItem(storageKey));
-  if (Array.isArray(saved)) data = saved;
-} catch { /* Start with the example if storage is unavailable. */ }
-let selected = 0;
-const group = () => data[selected];
-
-function activeMembers() {
-  const removed = group().removed || [];
-  return group().people.map((name,id) => ({name,id})).filter(person => !removed.includes(person.id));
-}
-const normalizeName = name => name.trim().toLocaleLowerCase('bg');
-
-function save() {
-  try { localStorage.setItem(storageKey,JSON.stringify(data)); }
-  catch { alert('Промяната е видима, но браузърът не успя да я запази.'); }
-}
 function row(container,left,right) {
   const line = document.createElement('div');
   line.className = 'row';
@@ -41,64 +17,7 @@ function row(container,left,right) {
   container.append(line);
   return line;
 }
-function setGroup(index) {
-  selected = index;
-  byId('workspace').hidden = !data.length;
-  byId('empty').hidden = Boolean(data.length);
-  if (!data.length) return;
-  byId('memberForm').reset();
-  byId('openExpense').disabled = !activeMembers().length;
-  groups.replaceChildren(...data.map((g,i) => new Option(g.name,i)));
-  groups.value = index;
-  fields.payer.replaceChildren(...activeMembers().map(person => new Option(person.name,person.id)));
-  form.reset();
-  fields.date.value = date;
-  byId('month').replaceChildren();
-  showShareInputs();
-  render();
-}
-function showShareInputs() {
-  const box = byId('shares');
-  box.replaceChildren();
-  if (fields.mode.value === 'equal') return;
-  for (const {name} of activeMembers()) {
-    const label = document.createElement('label');
-    label.textContent = name + (fields.mode.value === 'percent' ? ' (%)' : ' (€)');
-    const input = document.createElement('input');
-    Object.assign(input,{type:'number',min:'0',step:'.01',required:true});
-    label.append(input);
-    box.append(label);
-  }
-}
-// Allocate leftover cents to the largest fractional shares.
-function split(amount) {
-  const mode = fields.mode.value;
-  const parts = [...byId('shares').querySelectorAll('input')].map(el => Math.round(el.valueAsNumber*100));
-  if (mode === 'exact') return parts.reduce((a,b)=>a+b,0) === amount ? parts : null;
-  const weights = mode === 'equal' ? activeMembers().map(()=>1) : parts;
-  const sum = weights.reduce((a,b)=>a+b,0);
-  if (mode === 'percent' && sum !== 10000) return null;
-  const shares = weights.map(w=>Math.floor(amount*w/sum));
-  const order = weights.map((w,i)=>({i,remainder:amount*w%sum})).sort((a,b)=>b.remainder-a.remainder);
-  const remaining = amount - shares.reduce((a,b)=>a+b,0);
-  for (let i=0;i<remaining;i++) shares[order[i].i]++;
-  return shares;
-}
-form.onsubmit = event => {
-  event.preventDefault();
-  const title = fields.title.value.trim();
-  if (!title) return alert('Въведи описание.');
-  const amount = Math.round(fields.amount.valueAsNumber*100);
-  const parts = split(amount);
-  if (!parts) return alert(fields.mode.value === 'exact' ? 'Сборът трябва да съвпада със сумата.' : 'Процентите трябва да са общо 100.');
-  const shares = group().people.map(() => 0);
-  activeMembers().forEach((person,index) => { shares[person.id] = parts[index]; });
-  group().entries.push({title,amount,shares,date:fields.date.value,payer:Number(fields.payer.value),category:fields.category.value});
-  save();
-  byId('expenseDialog').close();
-  setGroup(selected);
-};
-function renderTimeline(entries, people) {
+function renderTimeline(entries) {
   const history = byId('history');
   history.replaceChildren();
   if (!entries.length) {
@@ -129,10 +48,10 @@ function renderTimeline(entries, people) {
       const line = row(block, title, money(entry.amount));
       const detail = document.createElement('small');
       if (entry.payment) {
-        detail.textContent = people[entry.from] + ' → ' + people[entry.to];
+        detail.textContent = entry.from + ' → ' + entry.to;
         line.classList.add('settled-entry');
       } else {
-        detail.textContent = entry.category + ' · Платено от ' + people[entry.payer];
+        detail.textContent = entry.category + ' · Платено от ' + entry.payer;
         total += entry.amount;
       }
       line.firstElementChild.append(detail);
@@ -142,76 +61,7 @@ function renderTimeline(entries, people) {
   }
 }
 
-function render() {
-  const {name,people,entries} = group();
-  const balances = people.map(()=>0);
-  const expenses = entries.filter(e=>!e.payment);
-  byId('title').textContent = name;
-  byId('members').textContent = activeMembers().map(person => person.name).join(' · ') || 'Добави първия участник.';
-  byId('total').textContent = money(expenses.reduce((s,e)=>s+e.amount,0));
-  renderTimeline(entries, people);
-  for (const e of entries) {
-    if (e.payment) {
-      balances[e.from] += e.amount;
-      balances[e.to] -= e.amount;
-    } else {
-      balances[e.payer] += e.amount;
-      e.shares.forEach((v,i)=>balances[i]-=v);
-    }
-  }
-  byId('balances').replaceChildren();
-  byId('expenseCount').textContent = expenses.length === 1 ? '1 записан разход' : expenses.length + ' записани разхода';
-  balances.forEach((balance,index) => {
-    const removed = group().removed?.includes(index);
-    if (removed && !balance) return;
-    const label = removed ? people[index] + ' (бивш участник)' : people[index];
-    const line = row(byId('balances'), label, money(Math.abs(balance)));
-    const avatar = document.createElement('i');
-    avatar.className = 'avatar tone-' + (index % 4);
-    avatar.textContent = people[index].trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
-    avatar.setAttribute('aria-hidden','true');
-    line.prepend(avatar);
-    const amount = line.lastElementChild;
-    amount.className = balance < 0 ? 'negative' : balance > 0 ? 'positive' : '';
-    const status = document.createElement('small');
-    status.textContent = balance < 0 ? 'Дължи' : balance > 0 ? 'Получава' : 'Изравнен баланс';
-    amount.prepend(status);
-    if (!removed) {
-      const remove = document.createElement('button');
-      remove.className = 'danger';
-      remove.textContent = 'Премахни';
-      remove.setAttribute('aria-label', 'Премахни ' + people[index]);
-      remove.onclick = () => {
-        if (!confirm('Премахване на ' + people[index] + ' от групата? Старите сметки се запазват.')) return;
-        group().removed ??= [];
-        group().removed.push(index);
-        save();
-        setGroup(selected);
-      };
-      line.append(remove);
-    }
-  });
-  const debts = byId('debts');
-  debts.replaceChildren();
-  const remaining = [...balances];
-  for (let from=0;from<people.length;from++) {
-    for (let to=0;to<people.length && remaining[from]<0;to++) {
-      if (remaining[to]<=0) continue;
-      const amount = Math.min(-remaining[from],remaining[to]);
-      remaining[from]+=amount;
-      remaining[to]-=amount;
-      const line = row(debts,people[from]+' → '+people[to],money(amount));
-      const button = document.createElement('button');
-      button.textContent = 'Платено';
-      button.onclick = () => {
-        group().entries.push({payment:true,from,to,amount,date});
-        save();
-        render();
-      };
-      line.append(button);
-    }
-  }
-  if (!debts.children.length) debts.textContent = 'Всички сметки са уредени.';
+function renderStats(expenses) {
   const month = byId('month');
   const previous = month.value;
   const months = [...new Set(expenses.map(e=>e.date.slice(0,7)))].sort().reverse();
@@ -231,45 +81,6 @@ function render() {
   }
   if (!expenses.length) stats.textContent = 'Добави първия разход за групата.';
 }
-fields.mode.onchange = showShareInputs;
-groups.onchange = () => setGroup(Number(groups.value));
-byId('month').onchange = render;
-byId('newGroup').onclick = () => byId('dialog').showModal();
-byId('cancel').onclick = () => byId('dialog').close();
-byId('groupForm').onsubmit = event => {
-  event.preventDefault();
-  const f = event.currentTarget;
-  const name = f.elements.name.value.trim();
-  const people = f.elements.people.value.split('\n').map(s=>s.trim()).filter(Boolean);
-  if (!name || new Set(people.map(normalizeName)).size!==people.length) return alert('Въведи име на групата и използвай различни имена за участниците.');
-  data.push({name,people,entries:[]});
-  save();
-  setGroup(data.length-1);
-  f.reset();
-  byId('dialog').close();
-};
-byId('memberForm').onsubmit = event => {
-  event.preventDefault();
-  const name = event.currentTarget.elements.member.value.trim();
-  if (!name) return alert('Въведи име.');
-  const current = group();
-  const id = current.people.findIndex(person => normalizeName(person) === normalizeName(name));
-  if (id === -1) current.people.push(name);
-  else if (current.removed?.includes(id)) current.removed = current.removed.filter(value => value !== id);
-  else return alert('Този участник вече е в групата.');
-  save();
-  setGroup(selected);
-};
-byId('deleteGroup').onclick = () => {
-  if (!confirm('Да се изтрие ли групата „' + group().name + '“ с всичките ѝ разходи и плащания?')) return;
-  data.splice(selected,1);
-  save();
-  setGroup(Math.max(0,selected-1));
-};
-setGroup(0);
-
-byId('openExpense').onclick = () => byId('expenseDialog').showModal();
-byId('closeExpense').onclick = () => byId('expenseDialog').close();
 const views = document.querySelectorAll('[data-panel]');
 views.forEach(button => {
   button.onclick = () => {
@@ -280,3 +91,212 @@ views.forEach(button => {
     });
   };
 });
+
+let token = sessionStorage.getItem('splitflow-token');
+let user;
+let members = [];
+let expenses = [];
+let groupId = '';
+let register = false;
+
+async function api(path, method = 'GET', body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const response = await fetch(apiBase + '/api/' + path, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (response.status === 204) return;
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401 && token) logout();
+    throw new Error(result.message || result.title || 'Грешка при заявката (' + response.status + ').');
+  }
+  return result;
+}
+function logout() {
+  sessionStorage.removeItem('splitflow-token');
+  location.reload();
+}
+// Keep the selected group stable while a request is in progress.
+async function run(action) {
+  document.body.inert = true;
+  byId('message').textContent = '';
+  try { await action(); }
+  catch (error) { alert(error.message); }
+  finally { document.body.inert = false; }
+}
+function submit(id, action) {
+  byId(id).onsubmit = event => {
+    event.preventDefault();
+    run(action);
+  };
+}
+function groupApi(endpoint = '', method, body) {
+  return api('groups/' + groupId + endpoint, method, body);
+}
+async function loadGroups(preferred) {
+  const list = await api('groups');
+  groups.replaceChildren(...list.map(g => new Option(g.name, g.id)));
+  byId('workspace').hidden = true;
+  byId('empty').hidden = Boolean(list.length);
+  if (!list.length) return;
+  if (list.some(g => g.id === preferred)) groups.value = preferred;
+  await loadGroup();
+}
+const cents = value => Math.round(value * 100);
+async function loadGroup() {
+  groupId = groups.value;
+  byId('workspace').hidden = true;
+  const [group, people, items, payments, summary] = await Promise.all([
+    groupApi(), groupApi('/members'), groupApi('/expenses'), groupApi('/settlements'), groupApi('/balances')
+  ]);
+  members = people;
+  const owner = group.createdById === user.id;
+  byId('deleteGroup').hidden = !owner;
+  byId('memberForm').hidden = !owner;
+  byId('title').textContent = group.name;
+  byId('members').textContent = people.map(p => p.displayName).join(' · ');
+  fields.payer.replaceChildren(...people.map(p => new Option(p.displayName,p.userId)));
+  fields.payer.value = user.id;
+  expenses = items.map(e => ({
+    title:e.description, category:e.category, amount:cents(e.amount),
+    date:e.createdAtUtc.slice(0,10), payer:e.paidBy, timestamp:e.createdAtUtc
+  }));
+  const entries = expenses.concat(payments.map(p => ({
+    payment:true, from:p.fromName, to:p.toName, amount:cents(p.amount),
+    date:p.paidAtUtc.slice(0,10), timestamp:p.paidAtUtc
+  }))).sort((a,b) => a.timestamp.localeCompare(b.timestamp));
+  renderTimeline(entries);
+  byId('expenseCount').textContent = 'Брой разходи: ' + items.length;
+  byId('total').textContent = money(expenses.reduce((sum,e) => sum + e.amount,0));
+  renderStats(expenses);
+  const balances = byId('balances');
+  balances.replaceChildren();
+  summary.balances.forEach((p,i) => {
+    const line = row(balances,p.displayName,money(Math.abs(cents(p.netBalance))));
+    const amount = line.lastElementChild;
+    const status = document.createElement('small');
+    status.textContent = p.netBalance < 0 ? 'Дължи' : p.netBalance > 0 ? 'Получава' : 'Изравнен баланс';
+    amount.prepend(status);
+    amount.className = p.netBalance < 0 ? 'negative' : 'positive';
+    const avatar = document.createElement('i');
+    avatar.className = 'avatar tone-' + i % 4;
+    avatar.textContent = p.displayName.trim().slice(0,1).toUpperCase();
+    line.prepend(avatar);
+    if (owner && p.userId !== group.createdById) {
+      const remove = document.createElement('button');
+      remove.textContent = 'Премахни';
+      remove.className = 'danger';
+      remove.onclick = () => run(async () => {
+        if (!confirm('Премахване на ' + p.displayName + '?')) return;
+        await groupApi('/members/' + p.userId,'DELETE');
+        await loadGroup();
+      });
+      line.append(remove);
+    }
+  });
+  const debts = byId('debts');
+  debts.replaceChildren();
+  for (const transfer of summary.suggestedTransfers) {
+    const line = row(debts,transfer.fromName + ' → ' + transfer.toName,money(cents(transfer.amount)));
+    if (transfer.fromUserId === user.id) {
+      const button = document.createElement('button');
+      button.textContent = 'Платих';
+      button.onclick = () => run(async () => {
+        await groupApi('/settlements','POST',transfer);
+        await loadGroup();
+      });
+      line.append(button);
+    } else {
+      const note = document.createElement('small');
+      note.textContent = 'Длъжникът отбелязва плащането';
+      line.append(note);
+    }
+  }
+  if (!debts.children.length) debts.textContent = 'Всички сметки са уредени.';
+  byId('workspace').hidden = false;
+}
+function shareInputs() {
+  const box = byId('shares');
+  box.replaceChildren();
+  if (fields.mode.value === 'equal') return;
+  for (const person of members) {
+    const label = document.createElement('label');
+    label.textContent = person.displayName + (fields.mode.value === 'exact' ? ' (€)' : ' (%)');
+    const input = document.createElement('input');
+    Object.assign(input,{type:'number',min:'0',step:'0.01',required:true});
+    label.append(input);
+    box.append(label);
+  }
+}
+byId('toggleAuth').onclick = () => {
+  register = !register;
+  byId('nameLabel').hidden = !register;
+  byId('loginForm').elements.displayName.required = register;
+  byId('submitAuth').textContent = register ? 'Регистрация' : 'Вход';
+  byId('toggleAuth').textContent = register ? 'Имам профил' : 'Създай профил';
+};
+async function enter() {
+  user = await api('auth/me');
+  byId('auth').hidden = true;
+  byId('actions').hidden = false;
+  await loadGroups();
+}
+submit('loginForm',async () => {
+  const body = Object.fromEntries(new FormData(byId('loginForm')));
+  const result = await api(register ? 'auth/register' : 'auth/login','POST',body);
+  token = result.token;
+  sessionStorage.setItem('splitflow-token',token);
+  byId('loginForm').reset();
+  await enter();
+});
+byId('logout').onclick = logout;
+groups.onchange = () => run(loadGroup);
+byId('month').onchange = () => renderStats(expenses);
+byId('newGroup').onclick = () => byId('dialog').showModal();
+byId('cancel').onclick = () => byId('dialog').close();
+submit('groupForm',async () => {
+  const f = byId('groupForm');
+  const newGroup = await api('groups','POST',{name:f.elements.name.value.trim()});
+  f.reset();
+  byId('dialog').close();
+  await loadGroups(newGroup.id);
+});
+submit('memberForm',async () => {
+  const f = byId('memberForm');
+  await groupApi('/members','POST',{email:f.elements.member.value.trim()});
+  f.reset();
+  await loadGroup();
+});
+byId('deleteGroup').onclick = () => run(async () => {
+  if (!confirm('Да изтрия ли групата заедно с всичките ѝ записи?')) return;
+  await groupApi('','DELETE');
+  await loadGroups();
+});
+byId('openExpense').onclick = () => {
+  form.reset();
+  fields.payer.value = user.id;
+  fields.date.valueAsNumber = Date.now() - new Date().getTimezoneOffset()*60000;
+  shareInputs();
+  byId('expenseDialog').showModal();
+};
+fields.mode.onchange = shareInputs;
+byId('closeExpense').onclick = () => byId('expenseDialog').close();
+submit('expense',async () => {
+  const inputs = [...byId('shares').querySelectorAll('input')];
+  const type = fields.mode.value;
+  const shares = members.map((p,i) => {
+    const share = {userId:p.userId};
+    if (type === 'exact') share.amount = inputs[i].valueAsNumber;
+    if (type === 'percent') share.percent = inputs[i].valueAsNumber;
+    return share;
+  });
+  await groupApi('/expenses','POST',{
+    description:fields.title.value.trim(), category:fields.category.value,
+    amount:fields.amount.valueAsNumber, paidById:fields.payer.value,
+    date:fields.date.value, splitType:type === 'percent' ? 'percentage' : type, shares
+  });
+  byId('expenseDialog').close();
+  await loadGroup();
+});
+if (token) run(enter);
