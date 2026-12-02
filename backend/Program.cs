@@ -17,6 +17,7 @@ builder.Services.AddDbContext<SplitFlowDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddScoped<DebtSettlementService>();
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<ExpenseSplitService>();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>

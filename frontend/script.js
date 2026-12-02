@@ -17,6 +17,7 @@ function row(container,left,right) {
   container.append(line);
   return line;
 }
+let canManageExpenses = false;
 function renderTimeline(entries) {
   const history = byId('history');
   history.replaceChildren();
@@ -53,6 +54,23 @@ function renderTimeline(entries) {
       } else {
         detail.textContent = entry.category + ' · Платено от ' + entry.payer;
         total += entry.amount;
+        if (canManageExpenses) {
+          const actions = document.createElement('span');
+          actions.className = 'entry-actions';
+          const edit = document.createElement('button');
+          edit.type = 'button'; edit.textContent = 'Редактирай';
+          edit.onclick = () => openExpenseEdit(entry);
+          const remove = document.createElement('button');
+          remove.type = 'button'; remove.className = 'danger'; remove.textContent = 'Изтрий';
+          remove.onclick = () => run(async () => {
+            if (!confirm('Да изтрия ли разхода „' + entry.title + '“?')) return;
+            await groupApi('/expenses/' + entry.id, 'DELETE');
+            await loadGroup();
+            byId('message').textContent = 'Разходът е изтрит.';
+          });
+          actions.append(edit, remove);
+          line.append(actions);
+        }
       }
       line.firstElementChild.append(detail);
     }
@@ -120,9 +138,12 @@ function logout() {
 // Keep the selected group stable while a request is in progress.
 async function run(action) {
   document.body.inert = true;
-  byId('message').textContent = '';
-  try { await action(); }
-  catch (error) { alert(error.message); }
+  byId('message').textContent = 'Зарежда…';
+  try {
+    await action();
+    if (byId('message').textContent === 'Зарежда…') byId('message').textContent = '';
+  }
+  catch (error) { byId('message').textContent = error.message; }
   finally { document.body.inert = false; }
 }
 function submit(id, action) {
@@ -152,21 +173,27 @@ async function loadGroup() {
   ]);
   members = people;
   const owner = group.createdById === user.id;
+  canManageExpenses = owner && payments.length === 0;
   byId('deleteGroup').hidden = !owner;
   byId('memberForm').hidden = !owner;
+  byId('inviteForm').hidden = !owner;
+  byId('inviteResult').hidden = true;
   byId('title').textContent = group.name;
   byId('members').textContent = people.map(p => p.displayName).join(' · ');
   fields.payer.replaceChildren(...people.map(p => new Option(p.displayName,p.userId)));
   fields.payer.value = user.id;
   expenses = items.map(e => ({
-    title:e.description, category:e.category, amount:cents(e.amount),
-    date:e.createdAtUtc.slice(0,10), payer:e.paidBy, timestamp:e.createdAtUtc
+    id:e.id, title:e.description, category:e.category, amount:cents(e.amount),
+    date:e.createdAtUtc.slice(0,10), payer:e.paidBy, paidById:e.paidById,
+    shares:e.shares, timestamp:e.createdAtUtc
   }));
   const entries = expenses.concat(payments.map(p => ({
     payment:true, from:p.fromName, to:p.toName, amount:cents(p.amount),
     date:p.paidAtUtc.slice(0,10), timestamp:p.paidAtUtc
   }))).sort((a,b) => a.timestamp.localeCompare(b.timestamp));
   renderTimeline(entries);
+  if (owner && payments.length > 0) byId('expenseLockNote').hidden = false;
+  else byId('expenseLockNote').hidden = true;
   byId('expenseCount').textContent = 'Брой разходи: ' + items.length;
   byId('total').textContent = money(expenses.reduce((sum,e) => sum + e.amount,0));
   renderStats(expenses);
@@ -240,7 +267,15 @@ async function enter() {
   user = await api('auth/me');
   byId('auth').hidden = true;
   byId('actions').hidden = false;
-  await loadGroups();
+  let preferred;
+  const pendingInvite = sessionStorage.getItem('splitflow-invite');
+  if (pendingInvite) {
+    const accepted = await api('groups/invitations/accept','POST',{token:pendingInvite});
+    preferred = accepted.groupId;
+    sessionStorage.removeItem('splitflow-invite');
+    byId('message').textContent = 'Присъедини се към групата успешно.';
+  }
+  await loadGroups(preferred);
 }
 submit('loginForm',async () => {
   const body = Object.fromEntries(new FormData(byId('loginForm')));
@@ -274,7 +309,10 @@ byId('deleteGroup').onclick = () => run(async () => {
   await loadGroups();
 });
 byId('openExpense').onclick = () => {
+  editingExpenseId = null;
   form.reset();
+  byId('expenseTitle').textContent = 'Нов разход';
+  byId('saveExpense').textContent = 'Добави разход';
   fields.payer.value = user.id;
   fields.date.valueAsNumber = Date.now() - new Date().getTimezoneOffset()*60000;
   shareInputs();
@@ -282,6 +320,28 @@ byId('openExpense').onclick = () => {
 };
 fields.mode.onchange = shareInputs;
 byId('closeExpense').onclick = () => byId('expenseDialog').close();
+byId('closeExpenseBottom').onclick = () => byId('expenseDialog').close();
+let editingExpenseId = null;
+function openExpenseEdit(expense) {
+  editingExpenseId = expense.id;
+  form.reset();
+  fields.title.value = expense.title;
+  fields.amount.value = (expense.amount / 100).toFixed(2);
+  fields.date.value = expense.date;
+  fields.payer.value = expense.paidById;
+  const category = [...fields.category.options].find(option => option.value === expense.category);
+  if (!category) fields.category.add(new Option(expense.category, expense.category));
+  fields.category.value = expense.category;
+  fields.mode.value = 'exact';
+  shareInputs();
+  const amounts = new Map(expense.shares.map(share => [share.userId, share.amount]));
+  [...byId('shares').querySelectorAll('input')].forEach((input,index) => {
+    input.value = (amounts.get(members[index].userId) ?? 0).toFixed(2);
+  });
+  byId('expenseTitle').textContent = 'Редакция на разход';
+  byId('saveExpense').textContent = 'Запази промените';
+  byId('expenseDialog').showModal();
+}
 submit('expense',async () => {
   const inputs = [...byId('shares').querySelectorAll('input')];
   const type = fields.mode.value;
@@ -291,12 +351,43 @@ submit('expense',async () => {
     if (type === 'percent') share.percent = inputs[i].valueAsNumber;
     return share;
   });
-  await groupApi('/expenses','POST',{
+  await groupApi('/expenses' + (editingExpenseId ? '/' + editingExpenseId : ''),editingExpenseId ? 'PUT' : 'POST',{
     description:fields.title.value.trim(), category:fields.category.value,
     amount:fields.amount.valueAsNumber, paidById:fields.payer.value,
     date:fields.date.value, splitType:type === 'percent' ? 'percentage' : type, shares
   });
+  const wasEditing = Boolean(editingExpenseId);
+  editingExpenseId = null;
   byId('expenseDialog').close();
   await loadGroup();
+  byId('message').textContent = wasEditing ? 'Промените са запазени.' : 'Разходът е добавен.';
 });
+submit('inviteForm', async () => {
+  const email = byId('inviteForm').elements.email.value.trim();
+  const invitation = await groupApi('/invitation-link','POST', email ? {email} : {});
+  const link = new URL(location.href);
+  link.searchParams.set('invite', invitation.invitationToken);
+  byId('inviteLink').value = link.toString();
+  byId('inviteResult').hidden = false;
+  byId('inviteForm').reset();
+  byId('message').textContent = 'Поканата е готова и е валидна 7 дни.';
+});
+byId('copyInvite').onclick = () => run(async () => {
+  const input = byId('inviteLink');
+  try {
+    await navigator.clipboard.writeText(input.value);
+    byId('message').textContent = 'Линкът е копиран.';
+  } catch {
+    input.focus(); input.select();
+    byId('message').textContent = 'Маркирах линка. Копирай го с ⌘C.';
+  }
+});
+const invitationFromUrl = new URL(location.href).searchParams.get('invite');
+if (invitationFromUrl) {
+  sessionStorage.setItem('splitflow-invite', invitationFromUrl);
+  const cleanUrl = new URL(location.href);
+  cleanUrl.searchParams.delete('invite');
+  history.replaceState({}, '', cleanUrl);
+  if (!token) byId('message').textContent = 'Поканата е запазена. Влез или създай профил, за да се присъединиш.';
+}
 if (token) run(enter);

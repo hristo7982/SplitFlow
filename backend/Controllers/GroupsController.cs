@@ -11,7 +11,7 @@ namespace SplitFlow.Api.Controllers;
 
 [ApiController, Authorize]
 [Route("api/groups")]
-public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens) : ControllerBase
+public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens, ExpenseSplitService splits) : ControllerBase
 {
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -149,7 +149,7 @@ public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens)
         var group = await db.Groups.Include(g => g.Members).SingleOrDefaultAsync(g => g.Id == groupId);
         if (group is null || !group.Members.Any(m => m.UserId == CurrentUserId)) return NotFound();
         var memberIds = group.Members.Select(m => m.UserId).ToHashSet();
-        if (!ValidateExpense(request, memberIds, out var shares, out var error)) return BadRequest(new { message = error });
+        if (!splits.TryCalculate(request, memberIds, out var shares, out var error)) return BadRequest(new { message = error });
         var expense = new Expense { CreatedAtUtc = request.Date?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) ?? DateTime.UtcNow, GroupId = groupId, PaidById = request.PaidById, Description = request.Description.Trim(), Category = string.IsNullOrWhiteSpace(request.Category) ? "Other" : request.Category.Trim(), Amount = request.Amount };
         foreach (var share in shares!) expense.Shares.Add(new ExpenseShare { ExpenseId = expense.Id, UserId = share.Key, Amount = share.Value });
         db.Expenses.Add(expense);
@@ -173,17 +173,25 @@ public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens)
         if (!await IsMember(groupId)) return NotFound();
         var expense = await db.Expenses.Include(e => e.Shares).SingleOrDefaultAsync(e => e.Id == expenseId && e.GroupId == groupId);
         if (expense is null) return NotFound();
+        var group = await db.Groups.SingleAsync(g => g.Id == groupId);
+        if (group.CreatedById != CurrentUserId) return Forbid();
+        if (await db.Settlements.AnyAsync(s => s.GroupId == groupId)) return Conflict(new { message = "След първото записано плащане разходите са заключени, за да остане историята вярна." });
         var memberIds = await db.GroupMembers.Where(m => m.GroupId == groupId).Select(m => m.UserId).ToListAsync();
-        if (!ValidateExpense(request, memberIds, out var shares, out var error)) return BadRequest(new { message = error });
+        if (!splits.TryCalculate(request, memberIds, out var shares, out var error)) return BadRequest(new { message = error });
         expense.Description = request.Description.Trim();
         expense.Category = string.IsNullOrWhiteSpace(request.Category) ? "Other" : request.Category.Trim();
         expense.Amount = request.Amount;
         expense.PaidById = request.PaidById;
+        if (request.Date is not null) expense.CreatedAtUtc = request.Date.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var incoming = shares!;
         foreach (var existing in expense.Shares.ToList())
         {
             if (incoming.TryGetValue(existing.UserId, out var amount)) existing.Amount = amount;
-            else db.ExpenseShares.Remove(existing);
+            else
+            {
+                expense.Shares.Remove(existing);
+                db.ExpenseShares.Remove(existing);
+            }
         }
         var currentUserIds = expense.Shares.Select(s => s.UserId).ToHashSet();
         foreach (var share in incoming.Where(s => !currentUserIds.Contains(s.Key)))
@@ -198,6 +206,9 @@ public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens)
         if (!await IsMember(groupId)) return NotFound();
         var expense = await db.Expenses.SingleOrDefaultAsync(e => e.Id == expenseId && e.GroupId == groupId);
         if (expense is null) return NotFound();
+        var group = await db.Groups.SingleAsync(g => g.Id == groupId);
+        if (group.CreatedById != CurrentUserId) return Forbid();
+        if (await db.Settlements.AnyAsync(s => s.GroupId == groupId)) return Conflict(new { message = "След първото записано плащане разходите са заключени, за да остане историята вярна." });
         db.Expenses.Remove(expense);
         await db.SaveChangesAsync();
         return NoContent();
@@ -208,7 +219,7 @@ public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens)
     {
         if (!await IsMember(groupId)) return NotFound();
         var expenses = await db.Expenses.AsNoTracking().Where(e => e.GroupId == groupId).OrderByDescending(e => e.CreatedAtUtc)
-            .Select(e => new { e.Id, e.Description, e.Category, e.Amount, e.CreatedAtUtc, PaidBy = e.PaidBy.DisplayName, Shares = e.Shares.Select(s => new { s.UserId, s.User.DisplayName, s.Amount }) }).ToListAsync();
+            .Select(e => new { e.Id, e.Description, e.Category, e.Amount, e.PaidById, e.CreatedAtUtc, PaidBy = e.PaidBy.DisplayName, Shares = e.Shares.Select(s => new { s.UserId, s.User.DisplayName, s.Amount }) }).ToListAsync();
         return Ok(expenses);
     }
 
@@ -265,48 +276,4 @@ public sealed class GroupsController(SplitFlowDbContext db, TokenService tokens)
 
     private Task<bool> IsMember(Guid groupId) => db.GroupMembers.AnyAsync(m => m.GroupId == groupId && m.UserId == CurrentUserId);
 
-    private static bool ValidateExpense(CreateExpenseRequest request, IReadOnlyCollection<Guid> memberIds, out Dictionary<Guid, decimal>? shares, out string? error)
-    {
-        shares = null; error = null;
-        if (request.Amount <= 0 || request.Amount > 1_000_000_000m || decimal.Round(request.Amount, 2) != request.Amount) error = "Сумата трябва да е между 0,01 и 1 000 000 000,00 и до стотинки.";
-        else if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Trim().Length > 200 || request.Shares is null || request.Shares.Count is < 1 or > 100) error = "Описанието (до 200 символа) и между 1 и 100 участници са задължителни.";
-        else if (request.Category?.Trim().Length > 60) error = "Категорията може да е до 60 символа.";
-        else if (!memberIds.Contains(request.PaidById) || request.Shares.Any(s => !memberIds.Contains(s.UserId)) || request.Shares.Select(s => s.UserId).Distinct().Count() != request.Shares.Count) error = "Платецът и участниците трябва да са уникални членове на групата.";
-        if (error is not null) return false;
-        shares = CalculateShares(request);
-        if (shares is not null) return true;
-        error = "Разпределението не съвпада със сумата или вида му е невалиден.";
-        return false;
-    }
-
-    private static Dictionary<Guid, decimal>? CalculateShares(CreateExpenseRequest request)
-    {
-        var result = new Dictionary<Guid, decimal>();
-        switch (request.SplitType.Trim().ToLowerInvariant())
-        {
-            case "equal":
-                var totalCents = (long)(request.Amount * 100);
-                var each = totalCents / request.Shares.Count;
-                var remainder = totalCents % request.Shares.Count;
-                for (var i = 0; i < request.Shares.Count; i++) result[request.Shares[i].UserId] = (each + (i < remainder ? 1 : 0)) / 100m;
-                return result;
-            case "exact":
-                if (request.Shares.Any(s => s.Amount is null or < 0 || decimal.Round(s.Amount.Value, 2) != s.Amount.Value) || request.Shares.Sum(s => s.Amount!.Value) != request.Amount) return null;
-                foreach (var share in request.Shares) result[share.UserId] = share.Amount!.Value;
-                return result;
-            case "percentage":
-                if (request.Shares.Any(s => s.Percent is null or < 0 or > 100) || request.Shares.Sum(s => s.Percent!.Value) != 100m) return null;
-                var centsTotal = (long)(request.Amount * 100m);
-                var portions = request.Shares.Select(s =>
-                {
-                    var raw = centsTotal * s.Percent!.Value / 100m;
-                    return (s.UserId, Cents: (long)decimal.Floor(raw), Remainder: raw - decimal.Floor(raw));
-                }).ToList();
-                var centsLeft = centsTotal - portions.Sum(p => p.Cents);
-                for (var i = 0; i < portions.Count; i++)
-                    result[portions[i].UserId] = (portions[i].Cents + (portions.OrderByDescending(p => p.Remainder).ThenBy(p => p.UserId).Take((int)centsLeft).Any(p => p.UserId == portions[i].UserId) ? 1 : 0)) / 100m;
-                return result;
-            default: return null;
-        }
-    }
 }
